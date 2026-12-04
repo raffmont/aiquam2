@@ -27,7 +27,7 @@ from sample_output import default_output_stem
 
 DEFAULT_WORKBOOK = (
     Path(__file__).resolve().parents[1]
-    / "outputs/lab-homogenization-2021-2024/bivalve_lab_samples.xlsx"
+    / "data/outputs/lab-homogenization-2021-2024/bivalve_lab_samples.xlsx"
 )
 DEFAULT_AREAS = Path(__file__).resolve().parents[1] / "data/banchi.geojson"
 SAMPLE_KEY = ("ID", "MATRIX_ID", "PARAMETER_ID")

@@ -13,7 +13,7 @@ as `SEAFLOOR_DEPTH`, write adjustment notes, and evaluate `ACTIVE`:
 .venv/bin/python tools/prepare-samples.py \
   --excel data/samples/from_lab --areas data/banchi.geojson \
   --wacomm 'file:///storage/ccmmma/prometeo/data/opendap/wcm3/d03/history/YYYY/MM/DD/wcm3_d03_YYYYMMDDZHH00.nc' \
-  --output outputs/lab-homogenization-2021-2024/bivalve_lab_samples.csv
+  --output data/outputs/lab-homogenization-2021-2024/bivalve_lab_samples.csv
 ```
 
 On `ccmmma@193.205.230.6`, the project is deployed in
@@ -23,8 +23,8 @@ On `ccmmma@193.205.230.6`, the project is deployed in
 cd /home/ccmmma/devel/aiquam2
 .venv/bin/python -u tools/create-dataset.py \
   'file:///storage/ccmmma/prometeo/data/opendap/wcm3/d03/history/YYYY/MM/DD/wcm3_d03_YYYYMMDDZHH00.nc' \
-  --samples outputs/lab-homogenization-2021-2024/bivalve_lab_samples.csv \
-  --output-dir outputs/dataset-2021-2024 \
+  --samples data/outputs/lab-homogenization-2021-2024/bivalve_lab_samples.csv \
+  --output-dir data/outputs/dataset-2021-2024 \
   --matrix M007 --parameter P026 --limit 5 \
   --max_depth 50 --max_hours 72 --interpolate-vertical --interpolate-time \
   --number_of_samples 8 --sample_position_range 150 --plot
@@ -95,7 +95,7 @@ are retried. Worker count may change when resuming.
 
 - **One command** reruns the unit tests, the thesis-protocol replication,
   the explainability analysis and the CLASS ensemble from the shipped
-  profiles in `outputs/dataset-2021-2024/data` (identical to the extraction
+  profiles in `data/outputs/dataset-2021-2024/data` (identical to the extraction
   output). `--full` adds the torch and aeon benchmarks:
 
   ```bash
@@ -116,8 +116,8 @@ are retried. Worker count may change when resuming.
   `summary_feature_names()` names all 290 summary features. Predictions now
   carry `input_quality` (observed, interpolated and unfilled hours), so each
   prediction shows how much of its input was interpolated. See the
-  [explainability report](outputs/explainability/README.md).
-- **Replicating the thesis:** see the [thesis review](outputs/thesis-review/README.md).
+  [explainability report](data/outputs/explainability/README.md).
+- **Replicating the thesis:** see the [thesis review](data/outputs/thesis-review/README.md).
 
 ## Predicting the stored CLASS from concentration profiles
 
@@ -127,10 +127,10 @@ existing `CLASS` values (0 through 5) in the JSON profiles:
 
 ```bash
 .venv/bin/python tools/train-mpn.py --task classification --balance none \
-  --dataset outputs/dataset-2021-2024/data --output-dir outputs/class-validation/particles-71x50
+  --dataset data/outputs/dataset-2021-2024/data --output-dir data/outputs/class-validation/particles-71x50
 .venv/bin/python tools/predict-mpn.py path/to/profile.json \
-  --model outputs/class-validation/particles-71x50/model.joblib \
-  --output outputs/class-predictions.json
+  --model data/outputs/class-validation/particles-71x50/model.joblib \
+  --output data/outputs/class-predictions.json
 ```
 
 The label is read directly from `CLASS`. Predictors use only `particles` and
@@ -146,10 +146,10 @@ number is present. Mask 1 with a null particle count indicates an unobserved
 hour. A finite zero at a valid depth is an observed zero. The summary
 experts derive all aggregates from this same array. The output contains
 `CLASS_predicted` and six uncalibrated scores in class order 0 through 5.
-See the [CLASS validation report](outputs/class-validation/README.md) for
+See the [CLASS validation report](data/outputs/class-validation/README.md) for
 results and the distinction from prior feature sets.
 
-[Thesis review](outputs/thesis-review/README.md) audits the thesis evaluation
+[Thesis review](data/outputs/thesis-review/README.md) audits the thesis evaluation
 protocol; `tools/replicate-thesis-protocol.py` reproduces its ~90% accuracy
 under leakage and shows honest splits fall below the majority-class rate.
 
@@ -165,8 +165,8 @@ Once the full JSON dataset is available, train numerical MPN prediction with:
 
 ```bash
 .venv/bin/python tools/train-mpn.py \
-  --dataset outputs/dataset-2021-2024/data \
-  --output-dir outputs/mpn-model
+  --dataset data/outputs/dataset-2021-2024/data \
+  --output-dir data/outputs/mpn-model
 ```
 
 The target is the JSON `MPN` field. This defaults to **regression**, predicting
@@ -178,16 +178,16 @@ depth reference. The manifest, verification and download-checksum JSON files
 are excluded. Invalid
 profiles, missing training targets and duplicate ID/time pairs cause an error.
 
-The [full-dataset validation](outputs/mpn-validation/README.md) compares the
+The [full-dataset validation](data/outputs/mpn-validation/README.md) compares the
 ensemble with a median baseline and simpler models. For numerical laboratory
 reports, reproduce the five-window exposure model with:
 
 ```bash
 .venv/bin/python tools/train-mpn.py \
-  --dataset outputs/dataset-2021-2024/data \
+  --dataset data/outputs/dataset-2021-2024/data \
   --regression-model exposure --balance none \
-  --numeric-lab-provenance outputs/lab-homogenization-2021-2024/bivalve_lab_samples.provenance.json \
-  --output-dir outputs/mpn-validation/numeric-exposure
+  --numeric-lab-provenance data/outputs/lab-homogenization-2021-2024/bivalve_lab_samples.provenance.json \
+  --output-dir data/outputs/mpn-validation/numeric-exposure
 ```
 
 The provenance join preserves true numeric results of 18 and excludes source
@@ -229,8 +229,8 @@ For example, using **illustrative, non-regulatory** boundaries of 100 and 1000:
 
 ```bash
 .venv/bin/python tools/train-mpn.py \
-  --dataset outputs/dataset-2021-2024/data \
-  --output-dir outputs/mpn-classes \
+  --dataset data/outputs/dataset-2021-2024/data \
+  --output-dir data/outputs/mpn-classes \
   --task classification --class-boundaries 100 1000 --balance smote
 ```
 
@@ -269,9 +269,9 @@ Predict a file or directory, with or without an `MPN` field:
 
 ```bash
 .venv/bin/python tools/predict-mpn.py \
-  outputs/dataset-2021-2024/data \
-  --model outputs/mpn-model/model.joblib \
-  --output outputs/mpn-predictions.json
+  data/outputs/dataset-2021-2024/data \
+  --model data/outputs/mpn-model/model.joblib \
+  --output data/outputs/mpn-predictions.json
 ```
 
 Prediction validates the input schema against training. Numerical outputs include
@@ -288,8 +288,8 @@ Run the machine learning checks with:
 Validation commands on the server:
 
 ```bash
-.venv/bin/python tools/verify-samples.py outputs/lab-homogenization-2021-2024/bivalve_lab_samples.csv
-.venv/bin/python tools/verify-dataset.py outputs/dataset-2021-2024
+.venv/bin/python tools/verify-samples.py data/outputs/lab-homogenization-2021-2024/bivalve_lab_samples.csv
+.venv/bin/python tools/verify-dataset.py data/outputs/dataset-2021-2024
 ```
 
 The sample verifier reopens each used history and checks the CSV depths against

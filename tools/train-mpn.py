@@ -76,8 +76,8 @@ def baseline(y_train, count, config):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--dataset', type=Path, default=Path('outputs/dataset-2021-2024/data'))
-    parser.add_argument('--output-dir', type=Path, default=Path('outputs/mpn-model'))
+    parser.add_argument('--dataset', type=Path, default=Path('data/outputs/dataset-2021-2024/data'))
+    parser.add_argument('--output-dir', type=Path, default=Path('data/outputs/mpn-model'))
     parser.add_argument('--task', choices=['regression', 'classification'], default='regression')
     parser.add_argument('--class-boundaries', type=float, nargs='+', default=[],
                         help='Optional legacy MPN bins. Classification otherwise reads stored CLASS.')

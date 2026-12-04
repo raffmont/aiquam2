@@ -5,13 +5,9 @@ __pycache__/
 .ruff_cache/
 .DS_Store
 
-# Input data (lab workbooks, farm polygons, ROMS grid) are kept out of version control
+# All data stays out of version control: lab workbooks, farm polygons,
+# ROMS grid and every generated output (data/outputs: profiles, reports, models)
 /data/
 
-# Regenerable outputs
-# Per-sample plots (135 MB); rerun create-dataset.py with --plot
-outputs/dataset-2021-2024/*.png
-# Top-level profile JSONs are byte-identical to outputs/dataset-2021-2024/data/
-outputs/dataset-2021-2024/[0-9]*.json
-# Fitted models: regenerable, and pickles must only be loaded from trusted sources
+# Fitted models anywhere: pickles must only be loaded from trusted sources
 *.joblib

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Rerun the checks and evaluations from the shipped profiles in outputs/dataset-2021-2024/data.
+# Rerun the checks and evaluations from the shipped profiles in data/outputs/dataset-2021-2024/data.
 # Usage: tools/reproduce.sh [--full]
 #   default  unit tests, thesis-protocol replication, explainability, CLASS training
 #   --full   also the benchmarks that need torch (CPU) and aeon
@@ -7,7 +7,7 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 python=$(cd "$(dirname "${PYTHON:-.venv/bin/python}")" && pwd)/$(basename "${PYTHON:-.venv/bin/python}")
-data=outputs/dataset-2021-2024/data
+data=data/outputs/dataset-2021-2024/data
 export OMP_NUM_THREADS=${OMP_NUM_THREADS:-2} OPENBLAS_NUM_THREADS=${OPENBLAS_NUM_THREADS:-2}
 export PYTHONHASHSEED=0
 
@@ -24,7 +24,7 @@ step "Explainability: grouped permutation importance"
 
 step "CLASS ensemble, 71 h x 50 m inputs"
 "$python" tools/train-mpn.py --task classification --balance none \
-  --dataset "$data" --output-dir outputs/class-validation/particles-71x50
+  --dataset "$data" --output-dir data/outputs/class-validation/particles-71x50
 
 if [[ "${1:-}" == "--full" ]]; then
   step "Additional models (aeon)"

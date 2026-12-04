@@ -90,8 +90,8 @@ def evaluate(x, y, days, fit, test):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--dataset', type=Path, default=Path('outputs/dataset-2021-2024/data'))
-    parser.add_argument('--output-dir', type=Path, default=Path('outputs/class-validation/thesis'))
+    parser.add_argument('--dataset', type=Path, default=Path('data/outputs/dataset-2021-2024/data'))
+    parser.add_argument('--output-dir', type=Path, default=Path('data/outputs/class-validation/thesis'))
     args = parser.parse_args()
     records = load_profiles(args.dataset, labelled='CLASS')
     y = np.array([r['CLASS'] for r in records])

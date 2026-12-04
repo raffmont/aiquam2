@@ -93,8 +93,8 @@ def explain(model, x, y, labels, prior, column_groups, repeats, rng):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('--dataset', type=Path, default=Path('outputs/dataset-2021-2024/data'))
-    parser.add_argument('--output', type=Path, default=Path('outputs/explainability/class-importance.json'))
+    parser.add_argument('--dataset', type=Path, default=Path('data/outputs/dataset-2021-2024/data'))
+    parser.add_argument('--output', type=Path, default=Path('data/outputs/explainability/class-importance.json'))
     parser.add_argument('--repeats', type=int, default=30)
     args = parser.parse_args()
     warnings.filterwarnings('ignore', category=RuntimeWarning)

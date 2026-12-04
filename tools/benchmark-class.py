@@ -105,8 +105,8 @@ def evaluate(summary, temporal, y, fit, test, jobs):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--dataset', type=Path, default=Path('outputs/dataset-2021-2024/data'))
-    parser.add_argument('--output', type=Path, default=Path('outputs/class-validation/particles-71x50-benchmark.json'))
+    parser.add_argument('--dataset', type=Path, default=Path('data/outputs/dataset-2021-2024/data'))
+    parser.add_argument('--output', type=Path, default=Path('data/outputs/class-validation/particles-71x50-benchmark.json'))
     parser.add_argument('--jobs', type=int, default=2)
     args = parser.parse_args()
     records = load_profiles(args.dataset, labelled='CLASS')

@@ -165,14 +165,14 @@ def search_all_classes(folds):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--dataset', type=Path, default=Path('outputs/dataset-2021-2024/data'))
+    parser.add_argument('--dataset', type=Path, default=Path('data/outputs/dataset-2021-2024/data'))
     parser.add_argument('--output-dir', type=Path)
     parser.add_argument('--all-classes', action='store_true',
                         help='Compare equal-class recall, macro-F1 and class-coverage rules')
     args = parser.parse_args()
     if args.output_dir is None:
         run = 'all-classes' if args.all_classes else 'conservative'
-        args.output_dir = Path('outputs/class-validation') / run
+        args.output_dir = Path('data/outputs/class-validation') / run
     records = load_profiles(args.dataset, labelled='CLASS')
     y = np.array([record['CLASS'] for record in records])
     summary, temporal = features(records, particles_only=True)

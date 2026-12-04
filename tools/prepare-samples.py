@@ -617,7 +617,9 @@ def export_workbook(tables, scratch, args):
     return workbook
 
 
-def verify_workbook(path, tables, locations, areas, minimum_depth, max_boundary_tolerance, max_distance, avoid):
+def verify_workbook(path, tables, locations, areas, minimum_depth, max_boundary_tolerance, max_distance, avoid,
+                    eligible_areas):
+    """eligible_areas maps each UTC sampling hour to the areas with qualifying WaCoMM cells."""
     book = excel_reader()(path, read_only=True, data_only=True)
     projected = {code: transform(PROJECT, polygon) for code, polygon in areas.items()}
     try:
@@ -668,7 +670,8 @@ def verify_workbook(path, tables, locations, areas, minimum_depth, max_boundary_
                 raise ValueError(f"Avoided area present at row {index}")
             if source[17] != expected_boundary_area:
                 raise ValueError(f"Boundary area mismatch at row {index}")
-            if expected_boundary_area and len(grid.area_cells[expected_boundary_area]) and code != expected_boundary_area:
+            if (expected_boundary_area and expected_boundary_area in eligible_areas.get(timestamp, ())
+                    and code != expected_boundary_area):
                 raise ValueError(f"Near-boundary position was not assigned to its eligible area at row {index}")
             if (not original_codes and expected_boundary_area is None) != bool(note and "Possible source coordinate error" in note):
                 raise ValueError(f"Source-coordinate warning mismatch at row {index}")
@@ -812,6 +815,7 @@ def main():
         locations = {}
         history_checks = []
         map_grid = None
+        eligible_areas = {}
         for index, (hour, positions) in enumerate(sorted(by_hour.items()), 1):
             location = history_location(args.wacomm, hour)
             try:
@@ -822,6 +826,8 @@ def main():
             else:
                 if map_grid is None:
                     map_grid = grid
+                eligible_areas[hour.isoformat(timespec="seconds").replace("+00:00", "Z")] = {
+                    code for code, cells in grid.area_cells.items() if len(cells)}
                 matches = locate(positions, grid, areas, args.min_depth,
                                  args.max_boundary_tolerance, args.max_distance)
                 status = "checked"
@@ -845,7 +851,8 @@ def main():
                 raise ValueError("CSV rows differ from checked WaCoMM samples")
         else:
             workbook = export_workbook(tables, scratch, args)
-            verify_workbook(workbook, tables, locations, areas, args.min_depth, args.max_boundary_tolerance, args.max_distance, avoid)
+            verify_workbook(workbook, tables, locations, areas, args.min_depth, args.max_boundary_tolerance,
+                            args.max_distance, avoid, eligible_areas)
         if args.map:
             png = scratch / "map.png"
             plot_locations(png, mapped, areas, map_grid, args.min_depth, avoid)

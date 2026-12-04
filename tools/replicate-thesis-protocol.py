@@ -147,8 +147,8 @@ def summarize(runs):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('--dataset', type=Path, default=Path('outputs/dataset-2021-2024/data'))
-    parser.add_argument('--output', type=Path, default=Path('outputs/thesis-review/protocol-replication.json'))
+    parser.add_argument('--dataset', type=Path, default=Path('data/outputs/dataset-2021-2024/data'))
+    parser.add_argument('--output', type=Path, default=Path('data/outputs/thesis-review/protocol-replication.json'))
     parser.add_argument('--repeats', type=int, default=200)
     args = parser.parse_args()
     warnings.filterwarnings('ignore', message='y_pred contains classes not in y_true')

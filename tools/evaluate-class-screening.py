@@ -152,10 +152,10 @@ def screening(truth, score, threshold):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--dataset', type=Path, default=Path('outputs/dataset-2021-2024/data'))
+    parser.add_argument('--dataset', type=Path, default=Path('data/outputs/dataset-2021-2024/data'))
     parser.add_argument('--provenance', type=Path, default=Path(
-        'outputs/lab-homogenization-2021-2024/bivalve_lab_samples.provenance.json'))
-    parser.add_argument('--output-dir', type=Path, default=Path('outputs/class-validation/particles-71x50-screening'))
+        'data/outputs/lab-homogenization-2021-2024/bivalve_lab_samples.provenance.json'))
+    parser.add_argument('--output-dir', type=Path, default=Path('data/outputs/class-validation/particles-71x50-screening'))
     parser.add_argument('--water-depth-context', action='store_true', help='Run the separate water-depth ablation')
     parser.add_argument('--hydro-features', type=Path, help='Optional matched upstream weather and flow JSON')
     parser.add_argument('--minirocket', action='store_true', help='Include the temporal comparator (requires aeon)')
