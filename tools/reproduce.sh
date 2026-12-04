@@ -2,11 +2,13 @@
 # Rerun the checks and evaluations from the shipped profiles in data/outputs/dataset-2021-2024/data.
 # Usage: tools/reproduce.sh [--full]
 #   default  unit tests, thesis-protocol replication, explainability, CLASS training
-#   --full   also the benchmarks that need torch (CPU) and aeon
+#   --full   also the benchmarks that need torch (CPU) and aeon, run with FULL_PYTHON
+#            (default .venv-full/bin/python; see requirements-full-lock.txt)
 # Every report records its command, package versions, code and data hashes under "provenance".
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
-python=$(cd "$(dirname "${PYTHON:-.venv/bin/python}")" && pwd)/$(basename "${PYTHON:-.venv/bin/python}")
+absolute() { echo "$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"; }
+python=$(absolute "${PYTHON:-.venv/bin/python}")
 data=data/outputs/dataset-2021-2024/data
 export OMP_NUM_THREADS=${OMP_NUM_THREADS:-2} OPENBLAS_NUM_THREADS=${OPENBLAS_NUM_THREADS:-2}
 export PYTHONHASHSEED=0
@@ -27,11 +29,12 @@ step "CLASS ensemble, 71 h x 50 m inputs"
   --dataset "$data" --output-dir data/outputs/class-validation/particles-71x50
 
 if [[ "${1:-}" == "--full" ]]; then
+  full_python=$(absolute "${FULL_PYTHON:-.venv-full/bin/python}")
   step "Additional models (aeon)"
-  "$python" tools/benchmark-class.py --dataset "$data"
+  "$full_python" tools/benchmark-class.py --dataset "$data"
   step "Thesis-inspired KNN / CNN benchmark (torch)"
-  "$python" tools/benchmark-thesis-class.py --dataset "$data"
+  "$full_python" tools/benchmark-thesis-class.py --dataset "$data"
   step "Elevated-class screening (aeon)"
-  "$python" tools/evaluate-class-screening.py --dataset "$data" --minirocket
+  "$full_python" tools/evaluate-class-screening.py --dataset "$data" --minirocket
 fi
 step "Done"

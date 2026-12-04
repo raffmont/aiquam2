@@ -1,5 +1,6 @@
 # Environments and caches
 .venv/
+.venv-full/
 __pycache__/
 *.pyc
 .ruff_cache/
