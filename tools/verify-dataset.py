@@ -27,10 +27,13 @@ def require(condition, message):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("dataset", type=Path)
+    parser.add_argument("--samples", type=Path,
+                        help="Samples CSV if it moved since extraction; its SHA-256 must still match the manifest")
     args = parser.parse_args()
     manifest = json.loads((args.dataset / "manifest.json").read_text())
     require(manifest["status"] == "complete", "Dataset not complete")
-    samples_file = Path(manifest["samples_file"])
+    samples_file = args.samples or Path(manifest["samples_file"])
+    require(samples_file.is_file(), f"Samples CSV not found: {samples_file} (pass --samples if it moved)")
     require(hashlib.sha256(samples_file.read_bytes()).hexdigest() == manifest["samples_sha256"], "CSV changed since extraction")
     rows = list(csv.DictReader(samples_file.open(encoding="utf-8", newline="")))
     selected = [r for r in rows if r["MATRIX_ID"] == manifest["matrix"] and r["PARAMETER_ID"] == manifest["parameter"]

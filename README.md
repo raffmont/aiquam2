@@ -289,7 +289,8 @@ Validation commands on the server:
 
 ```bash
 .venv/bin/python tools/verify-samples.py data/outputs/lab-homogenization-2021-2024/bivalve_lab_samples.csv
-.venv/bin/python tools/verify-dataset.py data/outputs/dataset-2021-2024
+.venv/bin/python tools/verify-dataset.py data/outputs/dataset-2021-2024 \
+  --samples data/outputs/lab-homogenization-2021-2024/bivalve_lab_samples.csv
 ```
 
 The sample verifier reopens each used history and checks the CSV depths against
