@@ -119,6 +119,25 @@ are retried. Worker count may change when resuming.
   [explainability report](data/outputs/explainability/README.md).
 - **Replicating the thesis:** see the [thesis review](data/outputs/thesis-review/README.md).
 
+## Predicting exceedance of 230 MPN/100 g
+
+`tools/extract-drivers.py` reads the CCMMMA WRF and AIQUAM++ archives, so it is
+run on the server. For every profile it writes rain, runoff and SST before
+sampling, plus the operational thesis model's class, to
+`data/outputs/drivers-2021-2024/drivers.json`. `tools/train-exceedance.py`
+predicts MPN > 230 from area history, season, weather and particle exposure.
+The model is selected on development folds and tested once on 2024, with the
+operational model as a comparator:
+
+```bash
+.venv/bin/python tools/extract-drivers.py      # on the server
+.venv/bin/python tools/train-exceedance.py
+```
+
+Rain explained the 2023 exceedances but not the 2024 ones. Only same-area
+history kept a signal every year. The operational model caught 0 of 21
+exceedances in 2024. See the [exceedance report](data/outputs/exceedance/README.md).
+
 ## Predicting the stored CLASS from concentration profiles
 
 Install the machine learning dependencies with

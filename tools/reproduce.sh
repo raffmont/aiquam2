@@ -24,6 +24,11 @@ step "Thesis protocol replication"
 step "Explainability: grouped permutation importance"
 "$python" tools/explain-class.py --dataset "$data"
 
+if [[ -f data/outputs/drivers-2021-2024/drivers.json ]]; then
+  step "Exceedance of 230 MPN/100 g (needs drivers.json from extract-drivers.py)"
+  "$python" tools/train-exceedance.py --dataset "$data"
+fi
+
 step "CLASS ensemble, 71 h x 50 m inputs"
 "$python" tools/train-mpn.py --task classification --balance none \
   --dataset "$data" --output-dir data/outputs/class-validation/particles-71x50
