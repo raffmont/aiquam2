@@ -39,6 +39,8 @@ if [[ "${1:-}" == "--full" ]]; then
   "$full_python" tools/benchmark-class.py --dataset "$data"
   step "Thesis-inspired KNN / CNN benchmark (torch)"
   "$full_python" tools/benchmark-thesis-class.py --dataset "$data"
+  step "Cost-sensitive regulatory-class benchmark (with thesis CNN and MiniRocket)"
+  "$full_python" tools/benchmark-class-imbalance.py --dataset "$data"
   step "Elevated-class screening (aeon)"
   "$full_python" tools/evaluate-class-screening.py --dataset "$data" --minirocket
 fi

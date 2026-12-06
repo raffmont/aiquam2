@@ -119,6 +119,25 @@ are retried. Worker count may change when resuming.
   [explainability report](data/outputs/explainability/README.md).
 - **Replicating the thesis:** see the [thesis review](data/outputs/thesis-review/README.md).
 
+## Cost-sensitive class prediction from particles only
+
+`tools/analyze-class-dataset.py` describes the 1017 profiles: label artefacts,
+duplicates and per-year signal. `tools/benchmark-class-imbalance.py` predicts
+the regulatory class (A ≤230, B ≤4600, C >4600) from the particle profile and
+mask alone. It compares class weights, in-fold SMOTE, undersampling ensembles,
+ROCKET/MiniRocket and the thesis models (KNN, KNN + SMOTE, 1-D CNN). Decisions
+use a One Health cost matrix, in which missing an unsafe sample costs 5–10
+times a false alarm. Folds are grouped by week, and 2024 is scored once. The
+CNN and MiniRocket run when torch and aeon are installed (`.venv-full`):
+
+```bash
+.venv-full/bin/python tools/benchmark-class-imbalance.py
+```
+
+No model is reliably better than the best constant policy on 2024. See the
+[class-imbalance report](data/outputs/class-imbalance/README.md) for the
+analysis and the recommended production methodology.
+
 ## Predicting exceedance of 230 MPN/100 g
 
 `tools/extract-drivers.py` reads the CCMMMA WRF and AIQUAM++ archives, so it is
