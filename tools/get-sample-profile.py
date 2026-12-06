@@ -203,54 +203,92 @@ def nearest_rho_cell(source, latitude, longitude):
     return np.unravel_index(np.nanargmin(distance), distance.shape)
 
 
-def redistribute_particles(levels, counts, water_depth, cutoff, depths, interpolate):
-    """Integrate each selected sigma layer's particle count into meter bins."""
-    source_edges = np.r_[0, (levels[:-1] + levels[1:]) / 2, water_depth]
-    layer_count = np.searchsorted(levels, cutoff, side="right")
-    if layer_count == 0:
-        return np.zeros(depths.shape)
-    if cutoff == 0:
-        return counts[:1].copy()
+def sigma_layer_edges(sigma, water_depth):
+    """Return layer order (surface to bottom) and interface depths in meters.
 
-    top = source_edges[:layer_count]
-    bottom = np.minimum(source_edges[1 : layer_count + 1], cutoff)
-    width = bottom - top
-    counts = counts[:layer_count]
-    known = np.isfinite(counts)
-    if not known.any():
-        return np.full(depths.shape, np.nan)
-    density = counts / width
-    center = (top + bottom) / 2
-    slope = np.zeros(layer_count)
-    if interpolate and layer_count > 2:
-        # Limit the linear slopes to prevent new extrema and negative density.
-        # Centering on the clipped layer makes the slope's integral zero there.
-        gradient = np.diff(density) / np.diff(center)
-        before, after = gradient[:-1], gradient[1:]
-        same_sign = np.sign(before) == np.sign(after)
-        slope[1:-1] = np.where(
-            same_sign,
-            np.sign(before) * np.minimum(np.abs(before), np.abs(after)),
-            0,
-        )
-        limit = 2 * density[1:-1] / width[1:-1]
-        slope[1:-1] = np.clip(slope[1:-1], -limit, limit)
-
-    # The surface and deepest rows end at the physical bounds of the interval.
-    bin_edges = np.r_[0, depths[:-1] + 0.5, cutoff]
-    start = np.maximum(bin_edges[:-1, None], top)
-    end = np.minimum(bin_edges[1:, None], bottom)
-    overlap = np.maximum(0, end - start)
-    mean_density = density + slope * ((start + end) / 2 - center)
-    profile = (overlap[:, known] * mean_density[:, known]).sum(axis=1)
-    unknown_only = (overlap[:, ~known] > 0).any(axis=1) & ~(overlap[:, known] > 0).any(
-        axis=1
-    )
-    profile[unknown_only] = np.nan
-    return profile
+    ROMS/WaComM s_rho values are the midpoints of the s_w interfaces. Starting
+    at the free surface (s=0), each interface is rebuilt as w[k+1] = 2*s[k] - w[k];
+    the last one must reach the bottom (s=-1). Depths are measured from the
+    instantaneous free surface: depth = -s * (h + zeta).
+    """
+    sigma = np.asarray(sigma, dtype=float)
+    order = np.argsort(-sigma)  # surface (s near 0) first
+    centers = sigma[order]
+    if not len(centers) or not np.isfinite(centers).all() or centers[0] >= 0 or centers[-1] <= -1:
+        raise ValueError("Invalid WACOMM sigma levels")
+    interfaces = np.empty(len(centers) + 1)
+    interfaces[0] = 0.0
+    for k, center in enumerate(centers):
+        interfaces[k + 1] = 2 * center - interfaces[k]
+    if not np.isclose(interfaces[-1], -1, rtol=0, atol=1e-6) or np.any(np.diff(interfaces) >= 0):
+        raise ValueError("WACOMM s_rho values are not midpoints of sigma interfaces")
+    interfaces[-1] = -1.0
+    return order, -interfaces * water_depth
 
 
-def hourly_profile(source, hour, cell, depths, seafloor, vertical_interpolate):
+def level_edges(water_depth, max_depth):
+    """Edges of the one-meter levels 0..n-1 inside the water column.
+
+    Level k is centered at k m and covers [k-0.5, k+0.5]; level 0 starts at the
+    surface and the deepest level ends at min(max_depth, water depth). A level
+    whose center lies below the water depth does not exist (null in the output).
+    """
+    cutoff = min(float(max_depth), float(water_depth))
+    count = int(math.floor(cutoff)) + 1
+    return np.r_[0.0, np.arange(count - 1) + 0.5, cutoff]
+
+
+def redistribute_particles(counts, layer_edges, max_depth):
+    """Redistribute integer particle counts from sigma layers to one-meter levels.
+
+    No interpolation: particles of a sigma layer are assumed uniformly spread
+    over that layer only, so each layer's count is split among the levels it
+    overlaps in proportion to the overlap thickness. The split uses
+    largest-remainder rounding per layer (ties go to the shallower level), so
+    every particle is assigned to exactly one level and each layer is conserved
+    exactly. Particles deeper than max_depth are returned as `below`.
+
+    Returns (levels, below): integer counts for levels 0..n-1 and below max_depth.
+    """
+    counts = np.asarray(counts, dtype=float)
+    layer_edges = np.asarray(layer_edges, dtype=float)
+    if not np.isfinite(counts).all() or np.any(counts < 0):
+        raise ValueError("Missing or negative particle counts in a wet water column")
+    if np.any(np.abs(counts - np.round(counts)) > 1e-6):
+        raise ValueError("Sigma-layer particle counts are not integers")
+    counts = np.round(counts).astype(np.int64)
+    water_depth = layer_edges[-1]
+    edges = level_edges(water_depth, max_depth)
+    if water_depth > edges[-1]:
+        edges = np.r_[edges, water_depth]  # the final target collects particles below max_depth
+    targets = len(edges) - 1
+    top, bottom = layer_edges[:-1, None], layer_edges[1:, None]
+    overlap = np.maximum(0, np.minimum(bottom, edges[None, 1:]) - np.maximum(top, edges[None, :-1]))
+    fractions = overlap / (bottom - top)
+    allocated = np.zeros(targets, dtype=np.int64)
+    for count, fraction in zip(counts, fractions):
+        if count == 0:
+            continue
+        share = count * fraction
+        whole = np.floor(share).astype(np.int64)
+        remainder = int(count - whole.sum())
+        if remainder:
+            order = np.argsort(-(share - whole), kind="stable")
+            whole[order[:remainder]] += 1
+        allocated += whole
+    if allocated.sum() != counts.sum():
+        raise ValueError("Particle redistribution did not conserve the sigma-column total")
+    levels_count = len(level_edges(water_depth, max_depth)) - 1
+    below = int(allocated[levels_count:].sum())
+    return allocated[:levels_count], below
+
+
+def hourly_profile(source, hour, cell, depths):
+    """Return (levels, water depth, sigma-column total, particles below max depth).
+
+    Levels deeper than the instantaneous water depth (h + zeta) are null.
+    sum(levels) + below == column total, exactly, for every valid hour.
+    """
     time_index = date2index(
         hour.replace(tzinfo=None), source["ocean_time"], select="exact"
     )
@@ -261,47 +299,18 @@ def hourly_profile(source, hour, cell, depths, seafloor, vertical_interpolate):
     profile = np.full(depths.shape, np.nan)
     # Some legacy files leave mask_rho unwritten. Their wet cells have valid zeta.
     if water == 0 or not np.isfinite(water_depth) or abs(surface) >= 1e30 or water_depth <= 0:
-        return profile, np.nan, np.nan
+        return profile, np.nan, np.nan, np.nan
 
-    # WACOMM history uses uniform sigma levels relative to the free surface.
-    sigma = numeric(source["s_rho"][:])
-    levels = -sigma * water_depth
-    order = np.argsort(levels)
-    levels = levels[order]
-    if (
-        not len(levels)
-        or not np.isfinite(levels).all()
-        or levels[0] < 0
-        or levels[-1] > water_depth
-        or np.any(np.diff(levels) <= 0)
-    ):
-        raise ValueError("Invalid WACOMM sigma levels")
+    order, layer_edges = sigma_layer_edges(numeric(source["s_rho"][:]), water_depth)
     conc = numeric(source["conc"][(time_index, slice(None), *cell)])
     # Some legacy history files contain the sentinel without a _FillValue attribute.
     conc[~np.isfinite(conc) | np.isclose(conc, 1e37) | (conc < 0)] = np.nan
-    column_cutoff = min(seafloor, water_depth)
-    column_bins = np.arange(int(column_cutoff) + 1)
-    water_column = redistribute_particles(
-        levels,
-        conc[order],
-        water_depth,
-        column_cutoff,
-        column_bins,
-        vertical_interpolate,
-    )
-    water_column_total = (
-        np.nansum(water_column) if np.isfinite(water_column).any() else np.nan
-    )
-    within_water = depths <= water_depth
-    profile[within_water] = redistribute_particles(
-        levels,
-        conc[order],
-        water_depth,
-        min(float(depths[-1]), water_depth),
-        depths[within_water],
-        vertical_interpolate,
-    )
-    return profile, water_depth, water_column_total
+    levels, below = redistribute_particles(conc[order], layer_edges, depths[-1])
+    profile[: len(levels)] = levels
+    column_total = int(np.round(conc).astype(np.int64).sum())
+    if int(levels.sum()) + below != column_total:
+        raise ValueError("Particle redistribution did not conserve the sigma-column total")
+    return profile, water_depth, float(column_total), float(below)
 
 
 def sampling_hour(date_time):
@@ -311,7 +320,13 @@ def sampling_hour(date_time):
     return timestamp.astimezone(UTC).replace(minute=0, second=0, microsecond=0)
 
 
-def interpolate_time(particles, water_column_totals, missing_hours):
+def interpolate_time(particles, water_column_totals, missing_hours, below=None):
+    """Linearly fill missing hours bracketed by valid hours (levels and totals alike).
+
+    The same two hours and weights are used for every level, the sigma-column
+    total and the below-max-depth total, so sum(levels) + below == column total
+    still holds (as real numbers) for interpolated hours.
+    """
     known = np.flatnonzero(
         np.isfinite(water_column_totals) & np.isfinite(particles).any(axis=0)
     )
@@ -322,13 +337,12 @@ def interpolate_time(particles, water_column_totals, missing_hours):
             fraction = (hour - left) / (right - left)
             opening, closing = particles[:, left], particles[:, right]
             available = np.isfinite(opening) | np.isfinite(closing)
-            # Use the same two hours and weights for the bins and full-column total.
             particles[available, hour] = (1 - fraction) * np.nan_to_num(
                 opening[available]
             ) + fraction * np.nan_to_num(closing[available])
-            water_column_totals[hour] = (1 - fraction) * water_column_totals[
-                left
-            ] + fraction * water_column_totals[right]
+            for series in (water_column_totals, below):
+                if series is not None:
+                    series[hour] = (1 - fraction) * series[left] + fraction * series[right]
 
 
 def integer_total(value):
@@ -370,15 +384,39 @@ def integer_particles(particles):
     return result
 
 
+def finish_totals(particles, column_totals, below_totals, integers):
+    """Optionally make interpolated hours integer, then check hourly conservation.
+
+    Returns particles, sigma-column totals, below-max-depth totals and the
+    0..max_depth totals. For every hour with data:
+    depth_range + below_max_depth == water_column (exact for observed hours).
+    """
+    if integers:
+        particles = integer_particles(particles)
+        column_totals = np.array([integer_total(v) if np.isfinite(v) else np.nan for v in column_totals])
+        below_totals = np.array([integer_total(v) if np.isfinite(v) else np.nan for v in below_totals])
+    depth_totals = np.nansum(particles, axis=0)
+    depth_totals[~np.isfinite(particles).any(axis=0)] = np.nan
+    valid = np.isfinite(depth_totals)
+    if not np.array_equal(valid, np.isfinite(column_totals)) or not np.array_equal(valid, np.isfinite(below_totals)):
+        raise ValueError("Hourly particle totals are inconsistent with the levels")
+    if not np.allclose(depth_totals[valid] + below_totals[valid], column_totals[valid], rtol=1e-12, atol=1e-6):
+        raise ValueError("Metric levels do not conserve the sigma-column particle total")
+    return particles, column_totals, below_totals, depth_totals
+
+
 def particle_list(values, integers):
     if values.ndim == 2:
         return [particle_list(row, integers) for row in values]
-    return [None if not np.isfinite(value) else int(value) if integers else float(value)
+    # Observed hours hold whole particles and are written as integers; only
+    # time-interpolated hours can be fractional.
+    return [None if not np.isfinite(value)
+            else int(value) if integers or float(value).is_integer() else float(value)
             for value in values]
 
 
 def get_profile(
-    source, sample, hours, max_depth, vertical_interpolate, time_interpolate,
+    source, sample, hours, max_depth, time_interpolate,
     particles_as_integers=False, require_wacomm_depth=False,
 ):
     latitude, longitude, seafloor = (
@@ -396,6 +434,7 @@ def get_profile(
     mask = np.zeros(depths.shape, dtype=bool)
     particles = np.full((len(depths), hours), np.nan)
     water_column_totals = np.full(hours, np.nan)
+    below_totals = np.full(hours, np.nan)
     model_water_depths = np.full(hours, np.nan)
     missing_hours = []
     cell = grid_shape = cell_position = None
@@ -423,9 +462,8 @@ def get_profile(
                     particles[:, column],
                     model_water_depths[column],
                     water_column_totals[column],
-                ) = hourly_profile(
-                    history, hour, cell, depths, seafloor, vertical_interpolate
-                )
+                    below_totals[column],
+                ) = hourly_profile(history, hour, cell, depths)
                 mask |= depths <= model_water_depths[column]
                 files_read += 1
         except (OSError, KeyError, IndexError, RuntimeError, ValueError) as exc:
@@ -441,14 +479,9 @@ def get_profile(
             "No WACOMM history files found for the requested sampling window"
         )
     if missing_hours:
-        interpolate_time(particles, water_column_totals, missing_hours)
-    if particles_as_integers:
-        particles = integer_particles(particles)
-        for hour, total in enumerate(water_column_totals):
-            if np.isfinite(total):
-                water_column_totals[hour] = integer_total(total)
-    depth_range_totals = np.nansum(particles, axis=0)
-    depth_range_totals[~np.isfinite(particles).any(axis=0)] = np.nan
+        interpolate_time(particles, water_column_totals, missing_hours, below_totals)
+    particles, water_column_totals, below_totals, depth_range_totals = finish_totals(
+        particles, water_column_totals, below_totals, particles_as_integers)
     return {
         "depth_reference": "WaCoMM h at sampling hour" if require_wacomm_depth else "Sample reference depth",
         "ID": sample["ID"],
@@ -467,6 +500,7 @@ def get_profile(
         "particle_totals": {
             "water_column": particle_list(water_column_totals, particles_as_integers),
             "depth_range": particle_list(depth_range_totals, particles_as_integers),
+            "below_max_depth": particle_list(below_totals, particles_as_integers),
         },
     }
 
@@ -589,7 +623,7 @@ def plot_profile(profile, sample, filename):
     for key, label, color, linestyle, width in (
         (
             "water_column",
-            f"Surface to {depth_label} ({reference_depth:.2f} m)",
+            "Whole water column (sum of sigma layers)",
             "#005b3b",
             "-",
             3.2,
@@ -629,11 +663,12 @@ def main():
     parser = argparse.ArgumentParser(
         description="Write YYYYMMDDZHH00_ID.json using a sample and hourly WACOMM d03 history.",
         epilog="Columns run newest to oldest, including the sampling hour. Rows run from the "
-        "surface through the maximum depth in one-meter steps. The mask marks depths "
-        "that are wet in the model during the window. Each observed hour conserves the "
-        "particle counts from sigma layers centered within the requested depth range. "
-        "The JSON includes totals through the sample seafloor and the chosen maximum "
-        "depth, plus hourly WACOMM water depth. SEAFLOOR_DEPTH is the workbook value.",
+        "surface through the maximum depth in one-meter steps; levels below the water "
+        "depth are null. Each sigma layer's particles are redistributed (not interpolated) "
+        "to the levels it overlaps, in proportion to the overlap, with integer "
+        "largest-remainder rounding. Every observed hour satisfies: sum of levels + "
+        "particles below the maximum depth = sum of the sigma-layer counts. The JSON "
+        "includes these three hourly totals and the hourly WACOMM water depth.",
     )
     parser.add_argument(
         "source",
@@ -654,11 +689,6 @@ def main():
         type=int,
         default=50,
         help="maximum depth in meters (default: 50)",
-    )
-    parser.add_argument(
-        "--vertical-interpolate",
-        action="store_true",
-        help="use a limited linear density within sigma layers while conserving particle counts",
     )
     parser.add_argument(
         "--time-interpolate",
@@ -714,7 +744,6 @@ def main():
             sample,
             args.hours,
             args.max_depth,
-            args.vertical_interpolate,
             args.time_interpolate,
             args.particles_as_integers,
         )

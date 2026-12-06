@@ -1,5 +1,12 @@
 #!/usr/bin/env python3
-"""Check integer profiles against CSV selection and native hourly sigma counts."""
+"""Check profiles against CSV selection, official classes and native hourly sigma counts.
+
+For every observed sample hour the native WaComM column is re-read and checked:
+water_column equals the raw sum of the sigma-layer counts; depth_range equals
+the sum of the 1 m levels; depth_range + below_max_depth == water_column;
+levels are whole particles, non-null exactly where the level center is within
+the water depth, and identical to a fresh redistribution of the native column.
+"""
 import argparse
 from collections import defaultdict
 import csv
@@ -10,6 +17,7 @@ import json
 import math
 from pathlib import Path
 from spatial_measurements import ranking_key, GEOD
+from bisect import bisect_left
 
 from netCDF4 import Dataset, date2index
 import numpy as np
@@ -49,6 +57,9 @@ def main():
         profile = json.loads((args.dataset / entry["file"]).read_text())
         require(entry["status"] == "complete", f"Failed sample: {row['ID']}")
         require(profile["original_position"]["seafloor_depth"] == float(row["SEAFLOOR_DEPTH"]), "Original depth differs from CSV")
+        expected_class = bisect_left((230, 4600, 46000), profile["MPN"])
+        require(profile["CLASS"] == expected_class and profile["CLASS_NAME"] == ("A", "B", "C", "prohibited")[expected_class],
+                f"Class differs from Reg. (EU) 2019/627 ranges: {row['ID']}")
         require(len(profile["particles"]) == depth + 1 and all(len(r) == hours for r in profile["particles"]), "Incorrect profile shape")
         require(all(v is None or isinstance(v, (int, float)) and math.isfinite(v) and v >= 0 for r in profile["particles"] for v in r), "Invalid particle level")
         if manifest["particles_as_integers"]:
@@ -72,6 +83,10 @@ def main():
             values = [r[column] for r in profile["particles"] if r[column] is not None]
             expected = profile["particle_totals"]["depth_range"][column]
             require((not values and expected is None) or (values and expected is not None and math.isclose(math.fsum(values), expected, rel_tol=1e-10, abs_tol=1e-8)), "Depth bins do not sum to hourly total")
+            totals = profile["particle_totals"]
+            if expected is not None:
+                require(math.isclose(expected + totals["below_max_depth"][column], totals["water_column"][column], rel_tol=1e-12, abs_tol=1e-6),
+                        f"Levels + below_max_depth differ from the sigma-column total: {row['ID']} column {column}")
             hour = t0 - timedelta(hours=column)
             if column not in {q["column"] for q in profile["archive_quality"]["unavailable_hours"]}:
                 groups[extractor.archive_location(manifest["source"], hour)].append((profile, row, column, hour, cell))
@@ -84,7 +99,6 @@ def main():
             missing_hours += len(checks)
             continue
         with history:
-            sigma = extractor.numeric(history["s_rho"][:])
             for profile, row, column, hour, cell in checks:
                 index = date2index(hour.replace(tzinfo=None), history["ocean_time"], select="exact")
                 water_depth = float(history["h"][cell]) + float(history["zeta"][(index, *cell)])
@@ -98,21 +112,24 @@ def main():
                                 "A proposed measurement falls on land/dry cell")
                         require(math.isclose(h, candidate["seafloor_depth"], abs_tol=1e-8), "Candidate depth differs from native WaCoMM")
                 counts = extractor.numeric(history["conc"][(index, slice(None), *cell)])
-                counts[~np.isfinite(counts) | np.isclose(counts, 1e37) | (counts < 0)] = np.nan
-                levels = -sigma * water_depth
-                for name, cutoff in (("depth_range", min(depth, water_depth)),
-                                     ("water_column", min(profile["SEAFLOOR_DEPTH"], water_depth))):
-                    included = counts[levels <= cutoff]
-                    known = included[np.isfinite(included)]
-                    expected = math.fsum(known) if known.size or not included.size else None
-                    actual = profile["particle_totals"][name][column]
-                    require((actual is None and expected is None) or (actual is not None and expected is not None and math.isclose(actual, expected, rel_tol=1e-10, abs_tol=1e-8)),
-                            f"Native particle count mismatch: {row['ID']} {hour.isoformat()} {name}")
+                totals = profile["particle_totals"]
+                label = f"{row['ID']} {hour.isoformat()}"
+                # Independent of the redistribution code: the raw sigma-column sum.
+                require(totals["water_column"][column] == int(math.fsum(counts)), f"Sigma-column total mismatch: {label}")
+                require(math.isclose(profile["model_water_depth"][column], water_depth, rel_tol=0, abs_tol=1e-6), f"Water depth mismatch: {label}")
+                levels = [r[column] for r in profile["particles"]]
+                require(all((v is not None) == (k <= water_depth) for k, v in enumerate(levels)), f"Null levels do not match water depth: {label}")
+                require(all(type(v) is int for v in levels if v is not None), f"Observed level is not a whole particle count: {label}")
+                fresh, _, total, below = extractor.hourly_profile(history, hour, cell, np.arange(depth + 1))
+                require(levels == extractor.particle_list(fresh, True) and totals["below_max_depth"][column] == below,
+                        f"Levels differ from native redistribution: {label}")
                 native_checked += 1
     report = {"status": "verified", "samples": len(selected), "sample_hours": sample_hours,
               "native_sample_hours_checked": native_checked, "missing_archive_sample_hours": missing_hours,
               "unavailable_sample_hours": unavailable_sample_hours,
               "integer_levels": manifest["particles_as_integers"], "hourly_totals_conserved": True,
+              "sigma_to_metric_conservation": "depth_range + below_max_depth == water_column (raw sigma sum), every hour",
+              "class_scheme": "Reg. (EU) 2019/627: A<=230, B<=4600, C<=46000, else prohibited",
               "spatial_selection_verified": True,
               "samples_sha256": manifest["samples_sha256"]}
     (args.dataset / "verification.json").write_text(json.dumps(report, indent=2) + "\n")

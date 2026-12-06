@@ -71,13 +71,14 @@ def positions(extractor, source, sample, count, radius):
     return result, seed, attempts
 
 
-def measure(extractor, source, sample, hours, max_depth, vertical, temporal, integers, count, radius):
+def measure(extractor, source, sample, hours, max_depth, temporal, integers, count, radius):
     candidates, seed, attempts = positions(extractor, source, sample, count, radius)
     t0 = extractor.sampling_hour(sample["DATE_TIME"])
     depths = np.arange(max_depth + 1)
     unique = {tuple(c["cell"]): c for c in candidates}
     data = {cell: {"particles": np.full((len(depths), hours), np.nan),
                    "water": np.full(hours, np.nan), "totals": np.full(hours, np.nan),
+                   "below": np.full(hours, np.nan),
                    "missing": [], "unavailable": [], "read": 0}
             for cell in unique}
     for column in range(hours):
@@ -94,11 +95,11 @@ def measure(extractor, source, sample, hours, max_depth, vertical, temporal, int
                         if not (np.isclose(float(history["lat_rho"][cell]), candidate["cell_latitude"], atol=1e-9, rtol=0)
                                 and np.isclose(float(history["lon_rho"][cell]), candidate["cell_longitude"], atol=1e-9, rtol=0)):
                             raise ValueError("History grid changed at measurement cell")
-                        profile, water, total = extractor.hourly_profile(
-                            history, hour, cell, depths, candidate["seafloor_depth"], vertical)
+                        profile, water, total, below = extractor.hourly_profile(history, hour, cell, depths)
                         if not np.isfinite(water) or not np.isfinite(profile).any():
                             raise ValueError("Measurement cell is dry or has no valid particle data")
-                        record["particles"][:, column], record["water"][column], record["totals"][column] = profile, water, total
+                        record["particles"][:, column], record["water"][column] = profile, water
+                        record["totals"][column], record["below"][column] = total, below
                         record["read"] += 1
                     except (OSError, KeyError, IndexError, RuntimeError, ValueError) as exc:
                         if not temporal:
@@ -116,13 +117,10 @@ def measure(extractor, source, sample, hours, max_depth, vertical, temporal, int
         if not record["read"]:
             raise ValueError("No valid history for measurement")
         if temporal:
-            extractor.interpolate_time(record["particles"], record["totals"], record["missing"])
-        if integers:
-            record["particles"] = extractor.integer_particles(record["particles"])
-            record["totals"] = np.array([extractor.integer_total(v) if np.isfinite(v) else np.nan for v in record["totals"]])
-        totals = np.nansum(record["particles"], axis=0)
-        totals[~np.isfinite(record["particles"]).any(axis=0)] = np.nan
-        record["depth_totals"] = totals
+            extractor.interpolate_time(record["particles"], record["totals"], record["missing"], record["below"])
+        (record["particles"], record["totals"], record["below"],
+         record["depth_totals"]) = extractor.finish_totals(record["particles"], record["totals"], record["below"], integers)
+        totals = record["depth_totals"]
         record["signal"] = float(np.nanmean(totals))
     for candidate in candidates:
         candidate_record = data[tuple(candidate["cell"])]
@@ -149,6 +147,7 @@ def measure(extractor, source, sample, hours, max_depth, vertical, temporal, int
                     "model_water_depth": extractor.particle_list(record["water"], False),
                     "mask": np.any(depths[:, None] <= record["water"][None, :], axis=1).astype(int).tolist(),
                     "particle_totals": {"water_column": extractor.particle_list(record["totals"], integers),
-                                        "depth_range": extractor.particle_list(record["depth_totals"], integers)}})
+                                        "depth_range": extractor.particle_list(record["depth_totals"], integers),
+                                        "below_max_depth": extractor.particle_list(record["below"], integers)}})
     plotted_sample = dict(sample, LATITUDE=selected["latitude"], LONGITUDE=selected["longitude"])
     return profile, plotted_sample

@@ -38,8 +38,8 @@ class SpatialTests(unittest.TestCase):
                     source.createVariable("zeta","f8",("ocean_time","eta","xi"))[:] = 0
                     source.createVariable("conc","f8",("ocean_time","s_rho","eta","xi"))[:] = np.arange(1,8)[None,None,None,:] * (hour-7)
             sample = dict(ID="test", DATE_TIME="2021-10-19T10:00:00Z", LATITUDE=40, LONGITUDE=14, SEAFLOOR_DEPTH=20, MPN=67)
-            first, _ = measure(profile, template, sample, 3, 50, True, True, False, 8, 150)
-            second, _ = measure(profile, template, sample, 3, 50, True, True, False, 8, 150)
+            first, _ = measure(profile, template, sample, 3, 50, True, False, 8, 150)
+            second, _ = measure(profile, template, sample, 3, 50, True, False, 8, 150)
             self.assertEqual(first, second)
             measurements = first["position_measurements"]
             self.assertEqual(len(measurements["candidates"]), 8)

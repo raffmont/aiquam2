@@ -26,7 +26,7 @@ cd /home/ccmmma/devel/aiquam2
   --samples data/outputs/lab-homogenization-2021-2024/bivalve_lab_samples.csv \
   --output-dir data/outputs/dataset-2021-2024 \
   --matrix M007 --parameter P026 --limit 5 \
-  --max_depth 50 --max_hours 72 --interpolate-vertical --interpolate-time \
+  --max_depth 50 --max_hours 72 --interpolate-time \
   --number_of_samples 8 --sample_position_range 150 --plot
 ```
 
@@ -45,14 +45,31 @@ For example, sample `1043A-100866-B` at `2021-10-19T10:00:00Z` produces
 `20211019Z1000_1043A-100866-B.json` and `.png`. Explicit `--output` and
 `--plot` filenames in the single-sample command override these defaults.
 
-`--particles_as_integers` uses largest-remainder apportionment after vertical
-and time interpolation. Each hour's depth-range total is preserved exactly,
-with floating-point summation noise removed. Equal fractional remainders are
-resolved from surface to bottom; missing levels stay null. Both reported total
-series are preserved as integers. A fractional total (for example from time
-interpolation) causes an error rather than silently changing the total.
-The sample-seafloor total and 0–50 m total describe different depth intervals
-and may differ. `--plot` writes a PNG per sample using the same profile data.
+Vertical levels. WaComM history stores integer particle counts on 30
+uniform sigma layers that follow the free surface. The dataset needs one level
+per meter: level k is centered at k m and covers [k-0.5, k+0.5]. Level 0 starts
+at the surface; the deepest level ends at min(max depth, h + zeta). Levels
+whose center lies below the hourly water depth are null. The particles are
+**redistributed, not interpolated**. Each sigma layer's particles are assumed
+uniform within that layer only. They are split among the levels the layer
+overlaps, in proportion to the overlap thickness, using integer
+largest-remainder rounding per layer (ties go to the shallower level). Every
+particle is assigned to exactly one level, so observed hours hold whole
+particles. Each hourly `particle_totals` entry has three series:
+`water_column` (raw sum of the sigma counts), `depth_range` (sum of the 0–50 m
+levels) and `below_max_depth` (particles deeper than 50 m, zero when the column
+is shallower). For every hour, `depth_range + below_max_depth == water_column`
+exactly. Extraction and `tools/verify-dataset.py` both check this against
+the native netCDF.
+
+Classes. `CLASS` follows the official Reg. (EU) 2019/627 E. coli ranges
+(MPN/100 g), with inclusive limits: 0 = A ≤230, 1 = B ≤4600, 2 = C ≤46000,
+3 = prohibited. `CLASS_NAME` and `CLASS_SCHEME` are stored with it.
+
+Time-interpolated hours are linear in time and may be fractional. With
+`--particles_as_integers` they are rounded by largest remainder, and a
+fractional hourly total is rejected. `--plot` writes a PNG per sample using the
+same profile data.
 
 `tools/prepare-samples.py --help` documents rebuilding the homogenized workbook
 from the original laboratory spreadsheets and matching model grids.
@@ -84,8 +101,7 @@ measurement's WaCoMM sampling-hour cell. Plots use the selected coordinates.
 Missing, malformed, or dry historical hours are logged and interpolated only
 between available hours with `--interpolate-time`; unbracketed gaps remain null.
 The sampling-hour grid must be valid. Failures are isolated per sample and
-written to the manifest. Floating particle counts are the default, allowing
-fractional time interpolation without violating conservation.
+written to the manifest.
 `--workers 4` uses four isolated processes; netCDF is not shared between threads.
 `--resume` retains completed outputs only when the CSV, extraction settings,
 and numerical extraction source hashes match. Failed or unfinished samples

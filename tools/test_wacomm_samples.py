@@ -56,7 +56,7 @@ class WaCommSamplesTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "differs from matching WaCoMM h"):
                 profile.get_profile(str(path), {"LATITUDE": 40.01, "LONGITUDE": 14.01,
                                     "SEAFLOOR_DEPTH": 999, "DATE_TIME": "2021-10-19T10:00:00Z"},
-                                    1, 50, True, True, require_wacomm_depth=True)
+                                    1, 50, True, require_wacomm_depth=True)
             with self.assertRaisesRegex(ValueError, "ocean_time differs"):
                 prepare.WaCommGrid(path, hour.replace(hour=9), 7.5, areas)
             with Dataset(path, "a") as source:

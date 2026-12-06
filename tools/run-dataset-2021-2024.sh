@@ -15,7 +15,7 @@ fi
   --matrix M007 --parameter P026 --active-only \
   --max_depth 50 --max_hours 72 \
   --number_of_samples 8 --sample_position_range 150 --workers 8 --resume \
-  --interpolate-vertical --interpolate-time --plot \
+  --interpolate-time --plot \
   2>&1 | tee -a "$output_dir/run.log"
 run_status=${PIPESTATUS[0]}
 printf '%s\n' "$run_status" > "$output_dir/run.exit_code"

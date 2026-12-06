@@ -19,14 +19,27 @@ from sample_output import default_output_stem
 from spatial_measurements import measure
 
 _extractor = None
-MPN_CLASS_UPPER_LIMITS = (18, 230, 700, 4600, 46000)
+# Regulation (EU) 2019/627, Articles 53-55: E. coli MPN per 100 g of flesh and
+# intravalvular liquid. Inclusive upper limits: 230 is A, 230.1 is B.
+MPN_CLASS_UPPER_LIMITS = (230, 4600, 46000)
+MPN_CLASS_NAMES = ("A", "B", "C", "prohibited")
+MPN_CLASS_SCHEME = "Reg. (EU) 2019/627 Art. 53-55, per sample: A<=230, B<=4600, C<=46000, else prohibited"
 
 
 def classify_mpn(mpn):
-    """Return the contamination class using inclusive upper limits."""
+    """Return the official class index (0=A, 1=B, 2=C, 3=prohibited)."""
     if not math.isfinite(mpn) or mpn < 0:
         raise ValueError("MPN must be finite and nonnegative")
     return bisect_left(MPN_CLASS_UPPER_LIMITS, mpn)
+
+
+def set_class(profile):
+    """Write CLASS, CLASS_NAME and CLASS_SCHEME from the profile's MPN."""
+    sample_class = classify_mpn(profile["MPN"])
+    changed = (profile.get("CLASS"), profile.get("CLASS_NAME"), profile.get("CLASS_SCHEME")) != (
+        sample_class, MPN_CLASS_NAMES[sample_class], MPN_CLASS_SCHEME)
+    profile.update(CLASS=sample_class, CLASS_NAME=MPN_CLASS_NAMES[sample_class], CLASS_SCHEME=MPN_CLASS_SCHEME)
+    return changed
 
 
 def process_sample(sample, args, matrix_labels, parameter_labels):
@@ -40,7 +53,7 @@ def process_sample(sample, args, matrix_labels, parameter_labels):
     try:
         sample = dict(sample)
         sample["MPN"] = float(sample.get("MPN", sample.get("NPM")))
-        sample_class = classify_mpn(sample["MPN"])
+        classify_mpn(sample["MPN"])  # reject an invalid MPN before reading the archive
         sample["AREA_NAME"] = _extractor.area_name(sample)
         sample["MATRIX"] = matrix_labels.get(sample["MATRIX_ID"], sample["MATRIX_ID"])
         sample["PARAMETER"] = parameter_labels.get(sample["PARAMETER_ID"], sample["PARAMETER_ID"])
@@ -48,9 +61,9 @@ def process_sample(sample, args, matrix_labels, parameter_labels):
             labeled = _extractor.find_sample(args.workbook, tuple(sample[k] for k in _extractor.SAMPLE_KEY), include_labels=True)
             sample.update({key: labeled[key] for key in ("MATRIX", "PARAMETER")})
         profile, plotted_sample = measure(_extractor, args.source, sample, args.max_hours, args.max_depth,
-                                          args.interpolate_vertical, args.interpolate_time,
+                                          args.interpolate_time,
                                           args.particles_as_integers, args.number_of_samples, args.sample_position_range)
-        profile["CLASS"] = sample_class
+        set_class(profile)
         write_json(args.output_dir / entry["file"], profile)
         if args.plot:
             plotname = f"{stem}.png"
@@ -90,7 +103,6 @@ def main():
     parser.add_argument("--sample_position_range", type=float, default=0)
     parser.add_argument("--workers", type=int, default=1)
     parser.add_argument("--resume", action="store_true", help="reuse completed outputs only when input, extraction source, and settings match")
-    parser.add_argument("--interpolate-vertical", action="store_true")
     parser.add_argument("--interpolate-time", action="store_true")
     parser.add_argument("--particles_as_integers", "--particles-as-integers", action="store_true")
     parser.add_argument("--plot", action="store_true", help="write a PNG heatmap per sample")
@@ -133,7 +145,10 @@ def main():
                 "default_filename_pattern": "YYYYMMDDZHH00_ID (sampling hour UTC)",
                 "source_sha256": {str(p.relative_to(Path(__file__).resolve().parents[1])): hashlib.sha256(p.read_bytes()).hexdigest()
                                   for p in sorted(Path(__file__).resolve().parent.glob("*.py"))},
-                "interpolate_vertical": args.interpolate_vertical,
+                "vertical_method": "sigma-layer particles redistributed to 1 m levels by overlap thickness, "
+                                   "integer largest remainder per layer; levels below the water depth are null; "
+                                   "sum(levels) + below_max_depth = sigma-column total",
+                "class_scheme": MPN_CLASS_SCHEME,
                 "interpolate_time": args.interpolate_time, "active_only": args.active_only,
                 "particles_as_integers": args.particles_as_integers, "plot": args.plot,
                 "depth_reference": "WaCoMM h at selected measurement sampling hour",
@@ -143,7 +158,7 @@ def main():
     if args.resume and manifest_path.is_file():
         previous = json.loads(manifest_path.read_text())
         settings = ("source", "samples_sha256", "matrix", "parameter", "max_depth", "max_hours",
-                    "number_of_samples", "sample_position_range", "interpolate_vertical", "interpolate_time",
+                    "number_of_samples", "sample_position_range", "vertical_method", "interpolate_time",
                     "active_only", "particles_as_integers", "plot", "selected_count")
         if any(previous.get(key) != manifest[key] for key in settings):
             parser.error("Cannot resume: CSV or extraction settings differ from saved run")
@@ -157,9 +172,7 @@ def main():
                 profile_path = args.output_dir / entry["file"]
                 profile = json.loads(profile_path.read_text())
                 if profile["ID"] == sample["ID"] and profile["DATE_TIME"] == sample["DATE_TIME"]:
-                    sample_class = classify_mpn(profile["MPN"])
-                    if type(profile.get("CLASS")) is not int or profile["CLASS"] != sample_class:
-                        profile["CLASS"] = sample_class
+                    if set_class(profile):
                         write_json(profile_path, profile)
                     completed[index] = entry
         manifest["resumed_count"] = len(completed)
