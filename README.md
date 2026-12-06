@@ -116,8 +116,8 @@ are retried. Worker count may change when resuming.
   `summary_feature_names()` names all 290 summary features. Predictions now
   carry `input_quality` (observed, interpolated and unfilled hours), so each
   prediction shows how much of its input was interpolated. See the
-  [explainability report](data/outputs/explainability/README.md).
-- **Replicating the thesis:** see the [thesis review](data/outputs/thesis-review/README.md).
+  [explainability report](docs/explainability.md).
+- **Replicating the thesis:** see the [thesis review](docs/thesis-review.md).
 
 ## Cost-sensitive class prediction from particles only
 
@@ -135,7 +135,7 @@ CNN and MiniRocket run when torch and aeon are installed (`.venv-full`):
 ```
 
 No model is reliably better than the best constant policy on 2024. See the
-[class-imbalance report](data/outputs/class-imbalance/README.md) for the
+[class-imbalance report](docs/class-imbalance.md) for the
 analysis and the recommended production methodology.
 
 ## Predicting exceedance of 230 MPN/100 g
@@ -155,7 +155,7 @@ operational model as a comparator:
 
 Rain explained the 2023 exceedances but not the 2024 ones. Only same-area
 history kept a signal every year. The operational model caught 0 of 21
-exceedances in 2024. See the [exceedance report](data/outputs/exceedance/README.md).
+exceedances in 2024. See the [exceedance report](docs/exceedance.md).
 
 ## Predicting the stored CLASS from concentration profiles
 
@@ -184,10 +184,10 @@ number is present. Mask 1 with a null particle count indicates an unobserved
 hour. A finite zero at a valid depth is an observed zero. The summary
 experts derive all aggregates from this same array. The output contains
 `CLASS_predicted` and six uncalibrated scores in class order 0 through 5.
-See the [CLASS validation report](data/outputs/class-validation/README.md) for
+See the [CLASS validation report](docs/class-validation.md) for
 results and the distinction from prior feature sets.
 
-[Thesis review](data/outputs/thesis-review/README.md) audits the thesis evaluation
+[Thesis review](docs/thesis-review.md) audits the thesis evaluation
 protocol; `tools/replicate-thesis-protocol.py` reproduces its ~90% accuracy
 under leakage and shows honest splits fall below the majority-class rate.
 
@@ -216,7 +216,7 @@ depth reference. The manifest, verification and download-checksum JSON files
 are excluded. Invalid
 profiles, missing training targets and duplicate ID/time pairs cause an error.
 
-The [full-dataset validation](data/outputs/mpn-validation/README.md) compares the
+The [full-dataset validation](docs/mpn-validation.md) compares the
 ensemble with a median baseline and simpler models. For numerical laboratory
 reports, reproduce the five-window exposure model with:
 
