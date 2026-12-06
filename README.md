@@ -130,7 +130,7 @@ Reg. (EU) 2019/627: `CLASS` 0 = A ≤230, 1 = B ≤4600, 2 = C ≤46000,
 project code:
 
 ```bash
-python3 tools/homogenize-dataset.py
+.venv/bin/python tools/homogenize-dataset.py   # Python >= 3.11, standard library only
 .venv/bin/python tools/cleanroom-analysis.py
 ```
 

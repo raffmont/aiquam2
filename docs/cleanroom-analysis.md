@@ -60,7 +60,7 @@ One exploratory check (E1) was added after seeing Q2 and is labelled as such.
 Results go to `data/outputs/cleanroom/report.json`.
 
 ```bash
-python3 tools/homogenize-dataset.py
+.venv/bin/python tools/homogenize-dataset.py   # Python >= 3.11, standard library only
 .venv/bin/python tools/cleanroom-analysis.py
 ```
 
