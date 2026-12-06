@@ -2,6 +2,7 @@
 
 | Report | Topic |
 |---|---|
+| [cleanroom-analysis.md](cleanroom-analysis.md) | Homogenized labels (MPN 18→67, legal Reg. (EU) 2019/627 classes) and an independent clean-room analysis |
 | [thesis-review.md](thesis-review.md) | Audit and replication of the PhD thesis protocol |
 | [class-imbalance.md](class-imbalance.md) | Cost-sensitive regulatory-class prediction from particles only; recommended production methodology |
 | [exceedance.md](exceedance.md) | MPN > 230 with site history, WRF rain/runoff/SST and the operational aiq3 comparator |

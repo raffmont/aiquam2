@@ -119,6 +119,23 @@ are retried. Worker count may change when resuming.
   [explainability report](docs/explainability.md).
 - **Replicating the thesis:** see the [thesis review](docs/thesis-review.md).
 
+## Homogenized labels and clean-room analysis
+
+`tools/homogenize-dataset.py` writes `data/outputs/dataset-2021-2024-homogenized/`.
+It changes every MPN of 18 (the 2023 "NEGATIVO" reporting) to 67, the latest
+laboratory labelling. It then assigns each sample its legal class under
+Reg. (EU) 2019/627: `CLASS` 0 = A ≤230, 1 = B ≤4600, 2 = C ≤46000,
+3 = prohibited. The reported MPN and the previous class are kept.
+`tools/cleanroom-analysis.py` analyses that dataset independently of all other
+project code:
+
+```bash
+python3 tools/homogenize-dataset.py
+.venv/bin/python tools/cleanroom-analysis.py
+```
+
+See the [clean-room analysis](docs/cleanroom-analysis.md).
+
 ## Cost-sensitive class prediction from particles only
 
 `tools/analyze-class-dataset.py` describes the 1017 profiles: label artefacts,
