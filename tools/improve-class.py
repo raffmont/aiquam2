@@ -10,6 +10,7 @@ from pathlib import Path
 import joblib
 import numpy as np
 from mpn_model import (
+    CLASS_COUNT,
     CLASS_PARTICLE_LAYOUT,
     FORMAT_VERSION,
     class_decision_scores,
@@ -78,7 +79,7 @@ def fit_candidates(inputs, y, train, duplicate_keys, all_classes=False):
 def scores(fitted, inputs, test):
     predictions = {}
     for name, (representation, model) in fitted.items():
-        aligned = np.zeros((len(test), 6))
+        aligned = np.zeros((len(test), CLASS_COUNT))
         aligned[:, model.classes_] = model.predict_proba(inputs[representation][test])
         predictions[name] = aligned
     predictions['vote'] = np.mean(list(predictions.values()), axis=0)
@@ -95,7 +96,7 @@ def search(folds, margin, max_override_rate):
         fold_results = []
         for (truth, _, candidates_by_name), reference in zip(folds, majority_accuracy, strict=True):
             labels = class_decision_scores(candidates_by_name[name], weights).argmax(axis=1)
-            confusion = np.bincount(6 * truth + labels, minlength=36).reshape(6, 6)
+            confusion = np.bincount(CLASS_COUNT * truth + labels, minlength=CLASS_COUNT ** 2).reshape(CLASS_COUNT, CLASS_COUNT)
             support = confusion.sum(axis=1)
             accuracy = confusion.trace() / len(truth)
             if accuracy < reference - margin or np.mean(labels != 1) > max_override_rate:
@@ -122,17 +123,18 @@ def search_all_classes(folds):
     # Keep errors on unseen labels in precision denominators. Only classes
     # known during at least one of their validation events enter selection.
     eligible = np.unique(truth[seen])
-    support = np.bincount(truth, minlength=6)[eligible]
+    support = np.bincount(truth, minlength=CLASS_COUNT)[eligible]
     sizes = [len(labels) for labels, _, _ in folds]
     slices = np.split(np.arange(len(truth)), np.cumsum(sizes)[:-1])
     best = {}
     for name in folds[0][2]:
         scores_by_class = np.concatenate([predictions[name] for _, _, predictions in folds])
-        options = [(.25, .5, 1., 2., 4.) if cls in eligible and cls != 1 else (1.,)
-                   for cls in range(6)]
+        # The majority class (A) keeps weight 1 as the reference scale.
+        options = [(.25, .5, 1., 2., 4.) if cls in eligible and cls != 0 else (1.,)
+                   for cls in range(CLASS_COUNT)]
         for weights in product(*options):
             labels = class_decision_scores(scores_by_class, weights).argmax(axis=1)
-            cm = np.bincount(6 * truth + labels, minlength=36).reshape(6, 6)
+            cm = np.bincount(CLASS_COUNT * truth + labels, minlength=CLASS_COUNT ** 2).reshape(CLASS_COUNT, CLASS_COUNT)
             tp = cm.diagonal()[eligible]
             recall = float(np.mean(tp / support))
             f1 = float(np.mean(2 * tp / (support + cm.sum(axis=0)[eligible])))
@@ -140,9 +142,9 @@ def search_all_classes(folds):
             # The floor keeps one zero-recall class from tying all candidates.
             period_recall = np.ones((len(slices), len(eligible)))
             for fold_index, indices in enumerate(slices):
-                fold_support = np.bincount(truth[indices], minlength=6)[eligible]
+                fold_support = np.bincount(truth[indices], minlength=CLASS_COUNT)[eligible]
                 matched = truth[indices][labels[indices] == truth[indices]]
-                fold_tp = np.bincount(matched, minlength=6)[eligible]
+                fold_tp = np.bincount(matched, minlength=CLASS_COUNT)[eligible]
                 np.divide(fold_tp, fold_support, out=period_recall[fold_index], where=fold_support > 0)
             worst_by_class = period_recall.min(axis=0)
             robustness = float(np.exp(np.log(worst_by_class + .02).mean()) - .02)
@@ -205,9 +207,9 @@ def main():
     report = {
         'target': 'CLASS', 'feature_layout': CLASS_PARTICLE_LAYOUT, 'policy': policy,
         'alternative_policies': alternatives,
-        'samples_by_class': np.bincount(y, minlength=6).tolist(),
+        'samples_by_class': np.bincount(y, minlength=CLASS_COUNT).tolist(),
         'sampling_days_by_class': [len({records[i]['DATE_TIME'][:10] for i in np.flatnonzero(y == label)})
-                                   for label in range(6)],
+                                   for label in range(CLASS_COUNT)],
         'development_baseline': [metrics(truth, {'baseline': prior}, CONFIG)['baseline']
                                  for truth, prior, _ in dev],
         'development_selected': [metrics(truth, {'selected': class_decision_scores(
@@ -217,8 +219,9 @@ def main():
         'holdout_files': [records[i]['_path'] for i in test],
     }
     for name, values in outputs.items():
-        report['holdout'][name]['ap_class_ge_2'] = float(average_precision_score(
-            y[test] >= 2, values[:, 2:].sum(axis=1)))
+        # Elevated contamination: official class B or worse (MPN > 230).
+        report['holdout'][name]['ap_class_ge_1'] = float(average_precision_score(
+            y[test] >= 1, values[:, 1:].sum(axis=1)))
 
     final = fit_candidates(inputs, y, np.arange(len(y)), duplicate_keys, args.all_classes)
     experts = final.items() if selected == 'vote' else ((selected, final[selected]),)

@@ -18,9 +18,9 @@
    Each sample gets the class whose limit it meets, using inclusive limits:
    CLASS 0 = A, 1 = B, 2 = C, 3 = prohibited. CLASS_NAME holds the letter.
    LEGAL_TOLERANCE notes the bands the regulation tolerates for a minority of
-   samples (A: 230-700; B: 4600-46000). The previous six-level class is kept in
-   CLASS_PREVIOUS. The homogenization in step 1 never changes the legal class,
-   because 18 and 67 are both class A.
+   samples (A: 230-700; B: 4600-46000). create-dataset.py already stores this
+   class; the stored CLASS must match it or the run stops. The homogenization in
+   step 1 never changes the legal class, because 18 and 67 are both class A.
 
 The source dataset is not modified. The new profiles are written to
 --output/data, and a summary with every changed sample goes to
@@ -75,12 +75,13 @@ def homogenize(record, statuses):
             out['MPN_HOMOGENIZED'] = mpn != reported
             out['LAB_RESULT_STATUS'] = statuses.get((record['ID'], record['DATE_TIME'], record['PARAMETER_ID']))
         elif key == 'CLASS':
+            if value != legal_class(reported):
+                raise ValueError(f"{record['ID']}: stored CLASS {value} is not the Reg. (EU) 2019/627 class of MPN {reported}")
             out['CLASS'] = cls
             out['CLASS_NAME'] = LEGAL_NAMES[cls]
             out['CLASS_SCHEME'] = 'Reg. (EU) 2019/627 Art. 53-55, per sample: A<=230, B<=4600, C<=46000, else prohibited'
             out['LEGAL_TOLERANCE'] = tolerance(mpn)
-            out['CLASS_PREVIOUS'] = value
-        else:
+        elif key not in out:  # CLASS_NAME/CLASS_SCHEME were written with CLASS
             out[key] = value
     return out
 
@@ -100,7 +101,7 @@ def main():
     statuses = lab_status(args.provenance)
     target = args.output / 'data'
     target.mkdir(parents=True, exist_ok=True)
-    changed, counts, previous, source_hashes, output_hashes = [], Counter(), Counter(), [], []
+    changed, counts, source_hashes, output_hashes = [], Counter(), [], []
     for path in sorted(args.dataset.glob('*.json')):
         if path.name in SKIP:
             continue
@@ -116,7 +117,6 @@ def main():
         source_hashes.append(f'{path.name} {hashlib.sha256(text.encode()).hexdigest()}')
         output_hashes.append(f'{path.name} {hashlib.sha256(text_out.encode()).hexdigest()}')
         counts[new['CLASS_NAME']] += 1
-        previous[(record['CLASS'], new['CLASS_NAME'])] += 1
         if new['MPN_HOMOGENIZED']:
             changed.append({'file': path.name, 'ID': new['ID'], 'DATE_TIME': new['DATE_TIME'],
                             'MPN_REPORTED': new['MPN_REPORTED'], 'MPN': new['MPN'],
@@ -133,7 +133,6 @@ def main():
         'changed_by_status': dict(Counter(c['LAB_RESULT_STATUS'] for c in changed)),
         'changed_by_year': dict(sorted(Counter(c['DATE_TIME'][:4] for c in changed).items())),
         'legal_class_counts': {name: counts[name] for name in LEGAL_NAMES},
-        'previous_class_to_legal_class': {f'{a} -> {b}': n for (a, b), n in sorted(previous.items())},
         'changed_samples': changed,
     }
     (args.output / 'homogenization.json').write_text(dumps(summary))

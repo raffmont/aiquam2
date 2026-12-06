@@ -8,6 +8,7 @@ import joblib
 import numpy as np
 from imblearn.over_sampling import SMOTE
 from mpn_model import (
+    CLASS_COUNT,
     CLASS_PARTICLE_LAYOUT,
     FORMAT_VERSION,
     features,
@@ -81,7 +82,7 @@ def evaluate(x, y, days, fit, test):
     models = fit_models(x[fit], y[fit], days[fit])
     scores = {'baseline': trainer.baseline(y[fit], len(test), CONFIG)}
     for name, model in models.items():
-        aligned = np.zeros((len(test), 6))
+        aligned = np.zeros((len(test), CLASS_COUNT))
         aligned[:, model.classes_] = model.predict_proba(x[test])
         scores[name] = aligned
     scores['majority_vote'] = hard_class_vote([scores[name] for name in VOTE_MEMBERS])

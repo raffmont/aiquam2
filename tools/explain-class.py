@@ -25,6 +25,7 @@ from mpn_model import (
     features as profile_features,
 )
 from mpn_model import (
+    CLASS_COUNT,
     load_profiles,
     run_provenance,
     summary_feature_names,
@@ -106,8 +107,8 @@ def main():
     if len(names) != summary.shape[1]:
         raise ValueError('Feature names do not match the summary layout')
     train, test, _ = trainer.split_indices(records, .2, 3, 'temporal', 72, SEED)
-    labels = np.arange(6)
-    prior = (np.bincount(y[train], minlength=6) + 1) / (len(train) + 6)
+    labels = np.arange(CLASS_COUNT)
+    prior = (np.bincount(y[train], minlength=CLASS_COUNT) + 1) / (len(train) + CLASS_COUNT)
     column_groups = groups(names)
 
     models = {

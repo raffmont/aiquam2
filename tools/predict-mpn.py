@@ -6,6 +6,7 @@ from pathlib import Path
 
 import joblib
 from mpn_model import (
+    CLASS_NAMES,
     CLASS_PARTICLE_LAYOUT,
     FORMAT_VERSION,
     features,
@@ -37,7 +38,7 @@ def main():
     result = {'target': model['config'].get('target', 'MPN'), 'task': model['config']['task'],
               'class_boundaries': model['config']['boundaries'], 'predictions': rows}
     if result['target'] == 'CLASS':
-        result['class_score_order'] = list(range(6))
+        result['class_score_order'] = list(CLASS_NAMES)
         if 'class_score_weights' in model['config']:
             result['class_scores_kind'] = 'decision_weighted'
     args.output.parent.mkdir(parents=True, exist_ok=True)

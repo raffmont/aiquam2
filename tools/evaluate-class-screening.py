@@ -10,6 +10,7 @@ from pathlib import Path
 
 import numpy as np
 from mpn_model import (
+    CLASS_COUNT,
     features,
     load_profiles,
     metrics,
@@ -28,7 +29,7 @@ trainer = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(trainer)
 
 HYDRO_FIELDS = ('rain_24h_mm', 'rain_72h_mm', 'discharge_24h_mean_m3s', 'discharge_72h_mean_m3s')
-CUTS = (2, 3)
+CUTS = (1, 2)  # CLASS >= 1: B or worse (MPN > 230); CLASS >= 2: C or worse (MPN > 4600)
 CONFIG = {'task': 'classification', 'target': 'CLASS'}
 SEED = 42
 
@@ -116,7 +117,7 @@ def get_scores(inputs, y, train, test, series=None):
         model = make_pipeline(SimpleImputer(keep_empty_features=True), StandardScaler(),
                               LogisticRegression(C=0.01, max_iter=1000))
         model.fit(x[train], y[train])
-        aligned = np.zeros((len(test), 6))
+        aligned = np.zeros((len(test), CLASS_COUNT))
         aligned[:, model.classes_] = model.predict_proba(x[test])
         scores[name] = aligned
     if series is not None:
@@ -124,7 +125,7 @@ def get_scores(inputs, y, train, test, series=None):
         model = MiniRocketClassifier(n_kernels=2016, n_jobs=2, random_state=SEED,
                                      estimator=LogisticRegression(C=0.03, max_iter=5000))
         model.fit(series[train], y[train])
-        aligned = np.zeros((len(test), 6))
+        aligned = np.zeros((len(test), CLASS_COUNT))
         aligned[:, np.asarray(model.classes_, dtype=int)] = model.predict_proba(series[test])
         scores['minirocket'] = aligned
     return scores

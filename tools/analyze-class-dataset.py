@@ -50,7 +50,7 @@ print("areas", len(areas))
 # per-day class homogeneity
 dd = collections.defaultdict(list)
 for r in R:
-    dd[r["DATE_TIME"][:10]].append(r["CLASS"] >= 2)
+    dd[r["DATE_TIME"][:10]].append(r["CLASS"] >= 1)  # official class B or worse: MPN > 230
 hi = [v for v in dd.values() if any(v)]
 print("days with >=1 exceedance", len(hi), "mean fraction exceeding on those days", np.mean([np.mean(v) for v in hi]))
 lt = np.log1p(tot)
@@ -62,10 +62,10 @@ feats = {
     "wet_levels": wet,
     "surface_mean": np.log1p(np.nan_to_num(P[:, 1:6])).sum(1).mean(1),
 }
-yb = cls >= 2
+yb = cls >= 1
 for k, v in feats.items():
     print(
-        f"{k:14s} spearman vs logMPN {spearmanr(v, np.log10(mpn)).correlation:+.3f}  AUC(CLASS>=2) all {roc_auc_score(yb, v):.3f} ",
+        f"{k:14s} spearman vs logMPN {spearmanr(v, np.log10(mpn)).correlation:+.3f}  AUC(CLASS>=1) all {roc_auc_score(yb, v):.3f} ",
         " ".join(f"{y}:{roc_auc_score(yb[yr == y], v[yr == y]):.2f}" for y in sorted(set(yr))),
     )
 print("kruskal mean_72h by class p=", kruskal(*[feats["mean_72h"][cls == k] for k in np.unique(cls)]).pvalue)

@@ -35,6 +35,9 @@ from sklearn.preprocessing import StandardScaler
 
 FORMAT_VERSION = 1
 CLASS_PARTICLE_LAYOUT = 'particles_71h_50m'
+# Official Reg. (EU) 2019/627 classes stored in profile CLASS (inclusive MPN limits).
+CLASS_NAMES = ('A', 'B', 'C', 'prohibited')  # <=230, <=4600, <=46000, >46000
+CLASS_COUNT = len(CLASS_NAMES)
 
 
 def load_profiles(source, labelled=True, particles_only=None):
@@ -267,7 +270,7 @@ def class_targets(y, config):
 
 
 def class_count(config):
-    return 6 if config.get('target') == 'CLASS' else len(config['boundaries']) + 1
+    return CLASS_COUNT if config.get('target') == 'CLASS' else len(config['boundaries']) + 1
 
 
 def regression_bins(y):

@@ -12,6 +12,7 @@ from aeon.classification.convolution_based import MiniRocketClassifier
 from aeon.classification.interval_based import DrCIFClassifier
 from imblearn.ensemble import BalancedRandomForestClassifier
 from mpn_model import (
+    CLASS_COUNT,
     features,
     load_profiles,
     metrics,
@@ -50,9 +51,9 @@ def pooled_series(temporal):
 
 
 def ordinal_scores(x_fit, y_fit, x_test):
-    """Model the five ordered exceedances and reconcile crossing scores."""
+    """Model the ordered class exceedances and reconcile crossing scores."""
     cumulative = []
-    for cut in range(1, 6):
+    for cut in range(1, CLASS_COUNT):
         label = (y_fit >= cut).astype(int)
         if np.unique(label).size < 2:
             cumulative.append(np.full(len(x_test), label[0], dtype=float))
@@ -84,7 +85,7 @@ def evaluate(summary, temporal, y, fit, test, jobs):
     for name, (model, x) in estimators.items():
         print(f'  {name}', flush=True)
         model.fit(x[fit], y[fit])
-        aligned = np.zeros((len(test), 6))
+        aligned = np.zeros((len(test), CLASS_COUNT))
         aligned[:, np.asarray(model.classes_, dtype=int)] = model.predict_proba(x[test])
         scores[name] = aligned
     scores['ordinal_temporal_vote'] = np.mean(
@@ -97,8 +98,8 @@ def evaluate(summary, temporal, y, fit, test, jobs):
             result[name][f'ap_class_ge_{cut}'] = (float(average_precision_score(
                 positive, values[:, cut:].sum(axis=1))) if positive.any() else None)
     return {
-        'training_support': np.bincount(y[fit], minlength=6).tolist(),
-        'evaluation_support': np.bincount(y[test], minlength=6).tolist(),
+        'training_support': np.bincount(y[fit], minlength=CLASS_COUNT).tolist(),
+        'evaluation_support': np.bincount(y[test], minlength=CLASS_COUNT).tolist(),
         'metrics': result,
     }
 

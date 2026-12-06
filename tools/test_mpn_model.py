@@ -56,7 +56,7 @@ class MPNTests(unittest.TestCase):
                 del record['particle_totals']
                 record['particles'] = np.full((51, 72), i, dtype=float).tolist()
                 record['mask'] = [1] * 51
-                record['CLASS'] = 1 if i < 9 else 4
+                record['CLASS'] = 1 if i < 9 else 3
                 (Path(folder) / f'{i}.json').write_text(json.dumps(record))
             records = load_profiles(folder, labelled='CLASS')
             summary, temporal = features(records, particles_only=True)
@@ -66,8 +66,8 @@ class MPNTests(unittest.TestCase):
                       'iterations': 3, 'rocket': False, 'feature_layout': CLASS_PARTICLE_LAYOUT}
             model = fit_experts(summary, temporal, y, config)
             output = predict_experts(model, summary, temporal)['ensemble']
-            self.assertEqual(output.shape, (12, 6))
-            np.testing.assert_array_equal(output[:, [0, 2, 3, 5]], 0)
+            self.assertEqual(output.shape, (12, 4))
+            np.testing.assert_array_equal(output[:, [0, 2]], 0)
             np.testing.assert_allclose(output.sum(axis=1), 1)
 
     def test_class_particle_crop_and_mask_channels(self):

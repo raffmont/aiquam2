@@ -29,8 +29,8 @@ Each changed profile keeps `MPN_REPORTED`, `MPN_HOMOGENIZED` and
 - **Tolerance bands.** `LEGAL_TOLERANCE` marks results inside the bands the
   regulation tolerates for a minority of an area's samples: 100 samples in A's
   230–700 band, and 14 in B's 4600–46000 band.
-- **Previous class.** The old six-level class is kept in `CLASS_PREVIOUS`. It
-  maps exactly: 0, 1 → A; 2, 3 → B; 4 → C; 5 → prohibited.
+- **Stored class.** `tools/create-dataset.py` now stores this official class
+  in `CLASS`; the homogenization checks it and stops on any mismatch.
 - **The homogenization changes no legal class,** because 18 and 67 are both
   class A. It matters only for MPN regression and the old class 0.
 

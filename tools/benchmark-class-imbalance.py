@@ -4,10 +4,10 @@
 Inputs are the 72-hour x 50-level WaComM particle profiles and their depth
 mask; MPN and CLASS are used only as labels. Two targets are scored:
 
-  regulatory    A (CLASS 0-1, <=230), B (CLASS 2-3, <=4600), C (CLASS 4-5, >4600)
-                Primary target. Class 0 vs 1 is merged because class 0 is a 2023
-                laboratory reporting artefact, and 4 vs 5 because class 5 has 2 samples.
-  stored_class  the six stored CLASS values, scored with argmax (for reference)
+  regulatory    A (CLASS 0, <=230), B (CLASS 1, <=4600), C (CLASS 2-3, >4600)
+                Primary target. The stored CLASS follows Reg. (EU) 2019/627; C and
+                prohibited (>46000) are merged because prohibited has 2 samples.
+  stored_class  the four stored official CLASS values, scored with argmax (for reference)
 
 One Health asymmetry: under-predicting the class costs more than over-predicting it.
 The cost matrix (rows true, columns predicted) is fixed before any result is seen:
@@ -37,7 +37,7 @@ from pathlib import Path
 import numpy as np
 from imblearn.ensemble import BalancedRandomForestClassifier
 from imblearn.over_sampling import SMOTE
-from mpn_model import features, load_profiles, run_provenance, write_json
+from mpn_model import CLASS_COUNT, features, load_profiles, run_provenance, write_json
 from sklearn.base import BaseEstimator, TransformerMixin
 from sklearn.dummy import DummyClassifier
 from sklearn.ensemble import HistGradientBoostingClassifier, RandomForestClassifier
@@ -281,7 +281,7 @@ def main():
 
     records = load_profiles(args.dataset, labelled='CLASS', particles_only=True)
     stored = np.array([r['CLASS'] for r in records])
-    regulatory = np.select([stored <= 1, stored <= 3], [0, 1], 2)
+    regulatory = np.minimum(stored, 2)
     year = np.array([r['DATE_TIME'][:4] for r in records])
     when = [datetime.fromtimestamp(r['_time'], UTC) for r in records]
     groups = np.array([f'{w.isocalendar().year}-{w.isocalendar().week:02d}' for w in when])
@@ -322,9 +322,9 @@ def main():
             yt, predictions[name], predictions['prior (constant policy)'], days[holdout])
     constant = {label: float(COST[yt, k].mean()) for k, label in enumerate(REGULATORY)}
 
-    # Reference target: the six stored CLASS values, argmax decisions.
+    # Reference target: the four stored official CLASS values, argmax decisions.
     y6 = stored
-    labels6 = list(range(6))
+    labels6 = list(range(CLASS_COUNT))
     classes6, oof6, test6 = run('stored_class', y6, reps, specs, development, holdout, groups, days, folds)
     stored_scores = {name: {'development': class_metrics(y6[development], classes6[oof6[name].argmax(axis=1)], labels6),
                             'holdout_2024': class_metrics(y6[holdout], classes6[test6[name].argmax(axis=1)], labels6)}

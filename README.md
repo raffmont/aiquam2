@@ -194,7 +194,8 @@ exceedances in 2024. See the [exceedance report](docs/exceedance.md).
 
 Install the machine learning dependencies with
 `.venv/bin/python -m pip install -r requirements-ml.txt`. Train using the
-existing `CLASS` values (0 through 5) in the JSON profiles:
+existing official `CLASS` values in the JSON profiles (Reg. (EU) 2019/627:
+0 = A ≤230, 1 = B ≤4600, 2 = C ≤46000, 3 = prohibited):
 
 ```bash
 .venv/bin/python tools/train-mpn.py --task classification --balance none \
@@ -216,9 +217,10 @@ and a seabed mask channel per depth. Mask 0 excludes that depth, even if a
 number is present. Mask 1 with a null particle count indicates an unobserved
 hour. A finite zero at a valid depth is an observed zero. The summary
 experts derive all aggregates from this same array. The output contains
-`CLASS_predicted` and six uncalibrated scores in class order 0 through 5.
-See the [CLASS validation report](docs/class-validation.md) for
-results and the distinction from prior feature sets.
+`CLASS_predicted` and four uncalibrated scores in class order A, B, C,
+prohibited. See the [CLASS validation report](docs/class-validation.md) for
+results and the distinction from prior feature sets; those reports predate the
+official classes and the sigma redistribution and used the earlier six-level CLASS.
 
 [Thesis review](docs/thesis-review.md) audits the thesis evaluation
 protocol; `tools/replicate-thesis-protocol.py` reproduces its ~90% accuracy
